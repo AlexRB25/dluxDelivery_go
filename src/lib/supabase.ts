@@ -5,18 +5,15 @@ import { AppState, Platform } from "react-native";
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
-/**
- * Con la URL y la llave publicable de Supabase la app usa la base real de Dlux (cuentas, comercios, pedidos).
- * Sin ellas corre con el catálogo y los pedidos de ejemplo (así sigue funcionando el link de presentación).
- */
-export const MODO_REAL = Boolean(url && key);
+/** La app solo funciona con la base de Dlux: sin la URL y la llave publicable se muestra "La app no está configurada". */
+export const CONFIGURADA = Boolean(url && key);
 
-const client = createClient(url || "https://sin-configurar.supabase.co", key || "sin-configurar", {
-  auth: { storage: AsyncStorage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false },
+const client = createClient(url || "http://localhost", key || "sin-llave", {
+  auth: { storage: AsyncStorage, autoRefreshToken: CONFIGURADA, persistSession: true, detectSessionInUrl: false },
 });
 
 // En el celular la sesión se renueva solo con la app abierta
-if (Platform.OS !== "web") {
+if (CONFIGURADA && Platform.OS !== "web") {
   AppState.addEventListener("change", (state) => {
     if (state === "active") client.auth.startAutoRefresh();
     else client.auth.stopAutoRefresh();

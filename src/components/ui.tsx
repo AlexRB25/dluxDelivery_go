@@ -235,7 +235,7 @@ export function Stepper({ value, onChange, min = 0 }: { value: number; onChange:
   );
 }
 
-/** Cuadro de color con un emoji grande: portada de comercio o foto de producto del demo. */
+/** Cuadro de color con un emoji grande: portada de comercio o foto de producto. */
 export function Tile({ emoji, color, size = 64, radius = 14, style }: { emoji: string; color: string; size?: number; radius?: number; style?: StyleProp<ViewStyle> }) {
   return (
     <View style={[{ width: size, height: size, borderRadius: radius, backgroundColor: color, alignItems: "center", justifyContent: "center" }, style]}>

@@ -1,6 +1,6 @@
 // Traduce lo que responde la base de Dlux (quote_trip_options, my_trip, my_trips, my_addresses)
-// al formato que ya usan las pantallas de Dlux Go.
-import type { Conductor, Lugar, Servicio, TipoViaje, Viaje, ViajeReal } from "./types";
+// al formato que usan las pantallas de Dlux Go.
+import type { Conductor, Lugar, Seguimiento, Servicio, TipoViaje, Viaje } from "./types";
 
 type Num = number | string | null;
 const n = (v: Num | undefined) => Number(v ?? 0);
@@ -42,11 +42,6 @@ export function servicioDesdeDB(o: OpcionDB, tipo: TipoViaje): Servicio {
     emoji: e.emoji,
     vehiculo: e.vehiculo,
     asientos: e.asientos,
-    base: 0,
-    porKm: 0,
-    porMin: 0,
-    minimo: 0,
-    llega: o.eta_minutes ?? 0,
   };
 }
 
@@ -65,7 +60,7 @@ type ConductorDB = { name: string; rating: Num; trips: number; vehicle_kind: str
 export type ViajeDB = {
   id: string;
   kind: "ride" | "parcel";
-  status: ViajeReal["estado"];
+  status: Seguimiento["estado"];
   service: string;
   service_code: string;
   payment_method: "card" | "cash";
@@ -95,7 +90,7 @@ export type ViajeDB = {
 export type ViajeListaDB = {
   id: string;
   kind: "ride" | "parcel";
-  status: ViajeReal["estado"];
+  status: Seguimiento["estado"];
   service: string;
   service_code: string;
   from: string;
@@ -136,7 +131,7 @@ export function viajeDesdeDB(v: ViajeDB): Viaje {
     creado: Date.parse(v.created_at),
     programado: v.scheduled_for ? Date.parse(v.scheduled_for) : undefined,
     tipo: v.kind,
-    servicio: { id: v.service_code, tipo: v.kind, nombre: v.service, descripcion: e.descripcion, emoji: e.emoji, vehiculo: e.vehiculo, base: 0, porKm: 0, porMin: 0, minimo: 0, llega: 0 },
+    servicio: { id: v.service_code, tipo: v.kind, nombre: v.service, descripcion: e.descripcion, emoji: e.emoji, vehiculo: e.vehiculo },
     origen,
     paradas: paradas.slice(1, -1),
     destino,
@@ -148,15 +143,11 @@ export function viajeDesdeDB(v: ViajeDB): Viaje {
     total: n(v.total),
     metodo: v.payment_method,
     conductor: conductorDesdeDB(d),
-    paquete:
-      v.kind === "parcel"
-        ? { recibe: v.stops[v.stops.length - 1]?.contact_name ?? "", telefono: v.stops[v.stops.length - 1]?.contact_phone ?? "", descripcion: "", tamano: "chico" }
-        : undefined,
-    cambios: [],
+    recibe: v.kind === "parcel" ? { nombre: v.stops[v.stops.length - 1]?.contact_name ?? "", telefono: v.stops[v.stops.length - 1]?.contact_phone ?? "" } : undefined,
     compartido: !!v.share_token,
     propina: n(v.tip),
     calificacion: v.rating ?? undefined,
-    real: {
+    seguimiento: {
       estado: v.status,
       conductorPos: d && d.lat != null && d.lng != null ? { lat: d.lat, lng: d.lng } : null,
       hayConductor: !!d,
@@ -174,7 +165,7 @@ export function viajeDesdeDB(v: ViajeDB): Viaje {
 
 /** Viaje de la lista (my_trips). */
 export function viajeDesdeLista(v: ViajeListaDB, previo?: Viaje): Viaje {
-  if (previo?.real?.completo) return { ...previo, real: { ...previo.real, estado: v.status }, calificacion: v.rating ?? previo.calificacion };
+  if (previo?.seguimiento.completo) return { ...previo, seguimiento: { ...previo.seguimiento, estado: v.status }, calificacion: v.rating ?? previo.calificacion };
   const e = ESTILO[v.service_code] ?? { emoji: "🚗", vehiculo: "🚗", descripcion: "" };
   const lugar = (t: string, k: string): Lugar => ({ id: k, nombre: t, direccion: t, ubicacion: { lat: 0, lng: 0 } });
   return {
@@ -183,7 +174,7 @@ export function viajeDesdeLista(v: ViajeListaDB, previo?: Viaje): Viaje {
     creado: Date.parse(v.created_at),
     programado: v.scheduled_for ? Date.parse(v.scheduled_for) : undefined,
     tipo: v.kind,
-    servicio: { id: v.service_code, tipo: v.kind, nombre: v.service, descripcion: e.descripcion, emoji: e.emoji, vehiculo: e.vehiculo, base: 0, porKm: 0, porMin: 0, minimo: 0, llega: 0 },
+    servicio: { id: v.service_code, tipo: v.kind, nombre: v.service, descripcion: e.descripcion, emoji: e.emoji, vehiculo: e.vehiculo },
     origen: lugar(v.from, "o"),
     paradas: [],
     destino: lugar(v.to, "d"),
@@ -195,8 +186,7 @@ export function viajeDesdeLista(v: ViajeListaDB, previo?: Viaje): Viaje {
     total: n(v.total),
     metodo: v.payment_method,
     conductor: conductorDesdeDB(null),
-    cambios: [],
     calificacion: v.rating ?? undefined,
-    real: { estado: v.status, conductorPos: null, hayConductor: false, eta: null, llego: false, llegoEn: null, cambios: [], token: null, extras: 0, credito: 0 },
+    seguimiento: { estado: v.status, conductorPos: null, hayConductor: false, eta: null, llego: false, llegoEn: null, cambios: [], token: null, extras: 0, credito: 0, completo: false },
   };
 }

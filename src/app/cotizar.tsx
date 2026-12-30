@@ -7,9 +7,7 @@ import { Mapa, type PuntoMapa } from "@/components/Mapa";
 import { ConMapa, Vacio } from "@/components/piezas";
 import { Button, C, Card, Chip, Field, H2, Muted, Notice, Row } from "@/components/ui";
 import { useApp, type Opciones } from "@/lib/app";
-import { CODIGOS, SERVICIOS } from "@/lib/demo";
 import { fechaHora, hora, km as fmtKm, pesos } from "@/lib/format";
-import { APARTADO_PCT, CARD_FEE_FIXED, CARD_FEE_PCT, cotizar, recorrido } from "@/lib/reglas";
 import type { MetodoPago, Paquete } from "@/lib/types";
 
 /** Horarios para agendar: de 1 h a 3 días (la base permite de 30 min a 5 días). */
@@ -23,13 +21,13 @@ function horarios() {
 
 export default function Cotizar() {
   const router = useRouter();
-  const { borrador, pedir, codigosUsados, ahora, real, sesion, opciones: pedirOpciones } = useApp();
+  const { borrador, pedir, ahora, sesion, opciones: pedirOpciones } = useApp();
   const paquete = borrador.tipo === "parcel";
-  // base real: servicios y precios de quote_trip_options; demo: tarifas de ejemplo
+  // servicios y precios de quote_trip_options
   const [ops, setOps] = useState<Opciones | null>(null);
   const [errorOps, setErrorOps] = useState("");
-  const opciones = real ? (ops?.servicios ?? []) : SERVICIOS.filter((s) => s.tipo === borrador.tipo);
-  const [servicioId, setServicioId] = useState(real ? "" : (opciones[paquete ? 0 : 1]?.id ?? opciones[0]?.id ?? ""));
+  const opciones = ops?.servicios ?? [];
+  const [servicioId, setServicioId] = useState("");
   const [metodo, setMetodo] = useState<MetodoPago>("card");
   const [codigoTxt, setCodigoTxt] = useState("");
   const [codigo, setCodigo] = useState<string | null>(null);
@@ -40,7 +38,7 @@ export default function Cotizar() {
   const [pq, setPq] = useState<Paquete>({ recibe: "", telefono: "", descripcion: "", tamano: "chico" });
   const firma = JSON.stringify([borrador.tipo, borrador.origen.ubicacion, borrador.destino?.ubicacion, borrador.paradas.map((x) => x.ubicacion)]);
   useEffect(() => {
-    if (!real || !sesion || !borrador.destino) return;
+    if (!sesion || !borrador.origen.id || !borrador.destino) return;
     let vivo = true;
     pedirOpciones(codigo)
       .then((o) => {
@@ -61,10 +59,19 @@ export default function Cotizar() {
       vivo = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [real, sesion, firma, codigo]);
+  }, [sesion, firma, codigo]);
 
   if (!borrador.destino) return <Vacio icon="navigate-outline" titulo="Elige primero a dónde vas" />;
-  if (real && !sesion) {
+  if (!borrador.origen.id) {
+    return (
+      <Card style={{ margin: 16 }}>
+        <H2>{paquete ? "¿Dónde recogemos el paquete?" : "¿Dónde te recogemos?"}</H2>
+        <Muted>No tenemos tu ubicación. Elige el punto de partida para ver los precios.</Muted>
+        <Button icon="navigate" title="Elegir punto de partida" onPress={() => router.replace("/destino")} />
+      </Card>
+    );
+  }
+  if (!sesion) {
     return (
       <Card style={{ margin: 16 }}>
         <H2>Inicia sesión para ver precios</H2>
@@ -75,29 +82,27 @@ export default function Cotizar() {
   }
 
   const ruta = [borrador.origen, ...borrador.paradas.filter((p) => p.id), borrador.destino];
-  const { km, minutos } = recorrido(ruta);
   const servicio = opciones.find((s) => s.id === servicioId) ?? opciones[0];
-  /** Precio de un servicio: lo de la base (real) o el cálculo de ejemplo. */
+  const elegida = servicio ? ops?.precios[servicio.id] : undefined;
+  // distancia y tiempo los calcula la base (quote_route) con las paradas incluidas
+  const km = elegida ? elegida.distance_m / 1000 : null;
+  const minutos = elegida ? Math.round(elegida.duration_s / 60) : 0;
+  /** Precio de un servicio según quote_trip_options. */
   const precio = (sv: NonNullable<typeof servicio>) => {
     const o = ops?.precios[sv.id];
-    if (real && o) {
-      const total = Number(metodo === "card" ? o.card_to_pay : (o.cash_to_pay ?? o.card_to_pay));
-      return { tarifa: Number(o.fare), descuento: Number(o.discount) + Number(o.credit), cargoTarjeta: metodo === "card" ? Number(o.card_fee) : 0, total };
-    }
-    return cotizar(sv, km, minutos, metodo, codigo);
+    if (!o) return { tarifa: 0, descuento: 0, cargoTarjeta: 0, total: 0 };
+    const total = Number(metodo === "card" ? o.card_to_pay : (o.cash_to_pay ?? o.card_to_pay));
+    return { tarifa: Number(o.fare), descuento: Number(o.discount) + Number(o.credit), cargoTarjeta: metodo === "card" ? Number(o.card_fee) : 0, total };
   };
   const c = servicio ? precio(servicio) : { tarifa: 0, descuento: 0, cargoTarjeta: 0, total: 0 };
-  const llegaEn = (sv: NonNullable<typeof servicio>) => (real ? (ops?.precios[sv.id]?.eta_minutes ?? null) : sv.llega);
+  const llegaEn = (sv: NonNullable<typeof servicio>) => ops?.precios[sv.id]?.eta_minutes ?? null;
 
   const puntos: PuntoMapa[] = ruta.map((l, i) => ({ ...l.ubicacion, tipo: i === 0 ? "origen" : i === ruta.length - 1 ? "destino" : "parada", titulo: l.nombre }));
 
   const aplicar = () => {
     const k = codigoTxt.trim().toUpperCase();
     setErrorCodigo("");
-    if (real) return setCodigo(k); // la base revisa si aplica
-    if (!CODIGOS[k]) return setErrorCodigo("Ese código no existe. Prueba GO20 o PRIMERVIAJE.");
-    if (codigosUsados.includes(k)) return setErrorCodigo("Ya usaste este código.");
-    setCodigo(k);
+    setCodigo(k); // la base revisa si aplica
   };
 
   const confirmar = async () => {
@@ -118,7 +123,7 @@ export default function Cotizar() {
               {borrador.origen.nombre} → {borrador.destino.nombre}
             </Text>
             <Muted>
-              {fmtKm(km)} · {minutos} min{borrador.paradas.filter((p) => p.id).length ? ` · ${borrador.paradas.filter((p) => p.id).length} parada(s)` : ""}
+              {km != null ? `${fmtKm(km)} · ${minutos} min` : "Calculando ruta…"}{borrador.paradas.filter((p) => p.id).length ? ` · ${borrador.paradas.filter((p) => p.id).length} parada(s)` : ""}
             </Muted>
           </View>
           <Text style={{ color: C.navy, fontWeight: "700" }}>Editar</Text>
@@ -126,11 +131,12 @@ export default function Cotizar() {
       </Pressable>
 
       {/* Tipos de servicio */}
-      {real && !ops && !errorOps && <Muted style={{ textAlign: "center", padding: 12 }}>Calculando precios…</Muted>}
+      {!ops && !errorOps && <Muted style={{ textAlign: "center", padding: 12 }}>Calculando precios…</Muted>}
       {errorOps ? <Notice tone="warn" icon="information-circle">{errorOps}</Notice> : null}
       {opciones.map((s) => {
         const q = precio(s);
         const llega = llegaEn(s);
+        const dura = Math.round((ops?.precios[s.id]?.duration_s ?? 0) / 60);
         const sel = s.id === servicio?.id;
         return (
           <Pressable
@@ -151,7 +157,7 @@ export default function Cotizar() {
               </Row>
               <Muted>{s.descripcion}</Muted>
               <Text style={{ color: C.ok, fontSize: 12, fontWeight: "700" }}>
-                {programado ? "Agendado" : llega != null ? `Llega en ${llega} min · deja ${hora(ahora + (llega + minutos) * 60_000)}` : "Buscamos al conductor más cercano"}
+                {programado ? "Agendado" : llega != null ? `Llega en ${llega} min · deja ${hora(ahora + (llega + dura) * 60_000)}` : "Buscamos al conductor más cercano"}
               </Text>
             </View>
             <View style={{ alignItems: "flex-end" }}>
@@ -173,7 +179,6 @@ export default function Cotizar() {
               <Chip key={t} label={t[0].toUpperCase() + t.slice(1)} active={pq.tamano === t} onPress={() => setPq({ ...pq, tamano: t })} />
             ))}
           </Row>
-          <Muted>Quien recibe obtiene un enlace para seguir el paquete y un código para entregarlo.</Muted>
         </Card>
       )}
 
@@ -202,9 +207,7 @@ export default function Cotizar() {
           <Chip label="Efectivo" icon="cash" active={metodo === "cash"} onPress={() => setMetodo("cash")} />
         </Row>
         {metodo === "card" ? (
-          <Muted>
-            Visa •••• 4242. Se aparta {pesos(Math.round(c.total * (1 + APARTADO_PCT / 100)))} por si hay esperas o paradas, y al terminar se cobra solo lo real.
-          </Muted>
+          <Muted>Al terminar se cobra lo real, con esperas y paradas incluidas.</Muted>
         ) : (
           <View style={{ gap: 4 }}>
             <Text style={{ fontWeight: "600", color: C.text }}>¿Con cuánto pagas? (para que lleve cambio)</Text>
@@ -220,7 +223,7 @@ export default function Cotizar() {
         )}
         {codigo ? (
           <Row style={{ justifyContent: "space-between" }}>
-            <Text style={{ color: C.ok, fontWeight: "800" }}>✓ {codigo}{CODIGOS[codigo] ? `: ${CODIGOS[codigo].texto}` : c.descuento > 0 ? `: −${pesos(c.descuento)}` : ""}</Text>
+            <Text style={{ color: C.ok, fontWeight: "800" }}>✓ {codigo}{elegida?.promotion_title ? `: ${elegida.promotion_title}` : c.descuento > 0 ? `: −${pesos(c.descuento)}` : ""}</Text>
             <Pressable onPress={() => setCodigo(null)}>
               <Text style={{ color: C.danger, fontWeight: "700" }}>Quitar</Text>
             </Pressable>
@@ -243,9 +246,9 @@ export default function Cotizar() {
       </Card>
 
       <Card>
-        <Linea t={`Tarifa ${servicio?.nombre ?? ""} (${fmtKm(km)}, ${minutos} min)`} v={pesos(c.tarifa)} />
-        {c.descuento > 0 && <Linea t={real ? "Descuento y saldo a favor" : "Descuento"} v={`−${pesos(c.descuento)}`} verde />}
-        {c.cargoTarjeta > 0 && <Linea t={`Cargo por pago con tarjeta (${CARD_FEE_PCT}% + $${CARD_FEE_FIXED})`} v={pesos(c.cargoTarjeta)} />}
+        <Linea t={`Tarifa ${servicio?.nombre ?? ""}${km != null ? ` (${fmtKm(km)}, ${minutos} min)` : ""}`} v={pesos(c.tarifa)} />
+        {c.descuento > 0 && <Linea t="Descuento y saldo a favor" v={`−${pesos(c.descuento)}`} verde />}
+        {c.cargoTarjeta > 0 && <Linea t="Cargo por pago con tarjeta" v={pesos(c.cargoTarjeta)} />}
         <Row style={{ justifyContent: "space-between", borderTopWidth: 1, borderColor: C.border, paddingTop: 8 }}>
           <Text style={{ fontWeight: "900", fontSize: 18, color: C.text }}>Total estimado</Text>
           <Text style={{ fontWeight: "900", fontSize: 20, color: C.navy }}>{pesos(c.total)}</Text>

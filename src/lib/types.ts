@@ -13,12 +13,6 @@ export type Servicio = {
   /** Emoji del vehículo en el mapa. */
   vehiculo: string;
   asientos?: number;
-  base: number;
-  porKm: number;
-  porMin: number;
-  minimo: number;
-  /** Minutos que tarda en llegar por ti (demo). */
-  llega: number;
 };
 
 export type Conductor = {
@@ -35,10 +29,11 @@ export type MetodoPago = "card" | "cash";
 
 export type Paquete = { recibe: string; telefono: string; descripcion: string; tamano: "chico" | "mediano" | "grande" };
 
+/** Parada o cambio de destino que el pasajero pidió y el conductor todavía no acepta. */
 export type Cambio = { id: string; tipo: "parada" | "destino"; lugar: Lugar; pedido: number };
 
-/** Lo que llega de la base para seguir un viaje real (my_trip). */
-export type ViajeReal = {
+/** Cómo va el viaje según la base (my_trip / my_trips). */
+export type Seguimiento = {
   estado: "scheduled" | "searching" | "assigned" | "arriving" | "in_progress" | "completed" | "canceled";
   conductorPos: Punto | null;
   hayConductor: boolean;
@@ -50,7 +45,8 @@ export type ViajeReal = {
   token: string | null;
   extras: number;
   credito: number;
-  completo?: boolean;
+  /** true = viene de my_trip (con coordenadas y conductor); false = solo de la lista my_trips. */
+  completo: boolean;
 };
 
 export type Viaje = {
@@ -70,19 +66,13 @@ export type Viaje = {
   cargoTarjeta: number;
   total: number;
   metodo: MetodoPago;
-  pagaCon?: number;
-  codigo?: string;
   conductor: Conductor;
-  paquete?: Paquete;
-  cambios: Cambio[];
+  /** Paquetes: quién recibe en el destino. */
+  recibe?: { nombre: string; telefono: string };
   compartido?: boolean;
-  cancelado?: boolean;
-  /** Demo: milisegundos que se adelantó la simulación. */
-  adelanto?: number;
   propina?: number;
   calificacion?: number;
-  comentario?: string;
-  real?: ViajeReal;
+  seguimiento: Seguimiento;
 };
 
 /** Lo que el usuario va armando antes de pedir. */

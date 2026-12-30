@@ -7,7 +7,6 @@ import { Mapa, type PuntoMapa } from "@/components/Mapa";
 import { FilaLugar } from "@/components/piezas";
 import { Button, C, Muted, Row } from "@/components/ui";
 import { nuevoId, useApp } from "@/lib/app";
-import { LUGARES } from "@/lib/demo";
 import type { Lugar } from "@/lib/types";
 
 const MAX_PARADAS = 4;
@@ -17,14 +16,14 @@ const normal = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLower
 export default function Destino() {
   const router = useRouter();
   const { borrador, cambiarBorrador, guardados, recientes } = useApp();
-  const [campo, setCampo] = useState<Campo>("destino");
+  const [campo, setCampo] = useState<Campo>(borrador.origen.id ? "destino" : "origen");
   const [q, setQ] = useState("");
   const [enMapa, setEnMapa] = useState(false);
   const [punto, setPunto] = useState<{ lat: number; lng: number } | null>(null);
   const paquete = borrador.tipo === "parcel";
 
   const n = normal(q.trim());
-  const todos = [...guardados, ...recientes, ...LUGARES].filter((l, i, a) => a.findIndex((x) => x.id === l.id) === i);
+  const todos = [...guardados, ...recientes].filter((l, i, a) => a.findIndex((x) => x.id === l.id) === i);
   const resultados = n ? todos.filter((l) => normal(`${l.nombre} ${l.direccion}`).includes(n)) : todos;
 
   const poner = (l: Lugar) => {
@@ -37,9 +36,10 @@ export default function Destino() {
     setPunto(null);
     // siguiente campo vacío; si ya está todo, a cotizar
     const vacia = paradas.findIndex((p) => !p.id);
-    if (vacia >= 0) setCampo(vacia);
+    if (!origen.id) setCampo("origen");
+    else if (vacia >= 0) setCampo(vacia);
     else if (!destino) setCampo("destino");
-    else if (campo !== "origen") router.replace("/cotizar");
+    else if (campo !== "origen" || !borrador.origen.id) router.replace("/cotizar");
     else setCampo("destino");
   };
 
@@ -125,7 +125,8 @@ export default function Destino() {
         </View>
       ) : (
         <ScrollView keyboardShouldPersistTaps="always" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 30 }}>
-          {!n && <Text style={{ fontWeight: "800", color: C.muted, marginTop: 12, fontSize: 12 }}>GUARDADOS Y LUGARES POPULARES</Text>}
+          {!n && todos.length > 0 && <Text style={{ fontWeight: "800", color: C.muted, marginTop: 12, fontSize: 12 }}>GUARDADOS Y RECIENTES</Text>}
+          {!n && todos.length === 0 && <Muted style={{ marginTop: 16 }}>Usa “Elegir en el mapa” y toca el punto exacto.</Muted>}
           {resultados.map((l) => (
             <FilaLugar key={l.id} l={l} onPress={() => poner(l)} />
           ))}

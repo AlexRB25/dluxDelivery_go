@@ -6,28 +6,27 @@ import { Linking, Platform, Pressable, Text, TextInput, View } from "react-nativ
 import { Mapa, type PuntoMapa } from "@/components/Mapa";
 import { ConMapa, FilaLugar, TarjetaConductor, Vacio } from "@/components/piezas";
 import { avisar, Button, C, Card, Chip, H2, Muted, Notice, pronto, Row } from "@/components/ui";
-import { useApp } from "@/lib/app";
-import { ESPERA_GRATIS_MIN, LUGARES } from "@/lib/demo";
+import { nuevoId, useApp } from "@/lib/app";
 import { hora, km as fmtKm, pesos } from "@/lib/format";
-import { CARGO_CANCELAR, cancelarCuesta, cuentaFinal, progreso } from "@/lib/simulacion";
+import { cuentaFinal, ESPERA_GRATIS_MIN, progreso } from "@/lib/progreso";
+import type { Lugar, Punto } from "@/lib/types";
 
 const PROPINAS = [0, 10, 20, 30];
 
 export default function ViajePantalla() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { viajes, ahora, actualizarViaje, real, seguir, pedirCambio: pedirCambioApp, cancelar: cancelarApp, compartir: compartirApp, calificar, darPropina } = useApp();
+  const { viajes, ahora, guardados, recientes, seguir, pedirCambio: pedirCambioApp, cancelar: cancelarApp, compartir: compartirApp, calificar, darPropina } = useApp();
   const v = viajes.find((x) => x.id === id);
   const [cambiando, setCambiando] = useState<"parada" | "destino" | null>(null);
   const [estrellas, setEstrellas] = useState(0);
   const [comentario, setComentario] = useState("");
   const [ayuda, setAyuda] = useState(false);
   const [errorSeguir, setErrorSeguir] = useState("");
-  const actual = viajes.find((x) => x.id === id);
-  const fin = actual?.real?.completo && ["completed", "canceled"].includes(actual.real.estado);
-  // base real: traer el viaje y refrescarlo cada 4 s mientras dure
+  const [punto, setPunto] = useState<Punto | null>(null);
+  const fin = v?.seguimiento.completo && ["completed", "canceled"].includes(v.seguimiento.estado);
+  // traer el viaje y refrescarlo cada 4 s mientras dure
   useEffect(() => {
-    if (!real) return;
     let vivo = true;
     const traer = () =>
       seguir(id)
@@ -40,28 +39,26 @@ export default function ViajePantalla() {
       vivo = false;
       clearInterval(t);
     };
-  }, [real, id, seguir, fin]);
+  }, [id, seguir, fin]);
 
-  if (!v) return <Vacio icon="car-outline" titulo={errorSeguir || (real ? "Cargando tu viaje…" : "No encontramos este viaje")} />;
+  if (!v) return <Vacio icon="car-outline" titulo={errorSeguir || "Cargando tu viaje…"} />;
   const pr = progreso(v, ahora);
   const paquete = v.tipo === "parcel";
   const nombre = v.conductor.nombre.split(" ")[0];
   const conConductor = ["en_camino", "llego", "en_viaje"].includes(pr.estado);
-  const codigoEntrega = String(1000 + (parseInt(v.id.slice(0, 6), 36) % 9000));
 
   const puntos: PuntoMapa[] = pr.ruta.map((l, i) => ({ ...l.ubicacion, tipo: i === 0 ? "origen" : i === pr.ruta.length - 1 ? "destino" : "parada", titulo: l.nombre }));
   if (pr.conductor) puntos.push({ ...pr.conductor, tipo: "conductor", emoji: v.servicio.vehiculo, titulo: v.conductor.nombre });
 
-  const pedirCambio = async (tipo: "parada" | "destino", lugarId: string) => {
-    const lugar = LUGARES.find((l) => l.id === lugarId)!;
+  const pedirCambio = async (tipo: "parada" | "destino", lugar: Lugar) => {
     await pedirCambioApp(v.id, tipo, lugar);
     setCambiando(null);
+    setPunto(null);
   };
+  const opcionesCambio = [...guardados, ...recientes].filter((l, i, a) => a.findIndex((x) => x.id === l.id) === i && !pr.ruta.some((r) => r.direccion === l.direccion)).slice(0, 8);
 
   const cancelar = async () => {
-    const cuesta = cancelarCuesta(v, ahora);
-    const msg = cuesta && !real ? `${nombre} ya llegó: cancelar cuesta ${pesos(CARGO_CANCELAR)} (se le pagan a él por su tiempo).` : "Cancelar ahora no tiene costo.";
-    const ok = Platform.OS === "web" ? window.confirm(`¿Cancelar el viaje?\n\n${msg}`) : true;
+    const ok = Platform.OS === "web" ? window.confirm("¿Cancelar el viaje?") : true;
     if (ok) await cancelarApp(v.id);
   };
 
@@ -75,30 +72,26 @@ export default function ViajePantalla() {
     } else avisar("Viaje compartido", texto);
   };
 
-  const final = pr.estado === "terminado" ? cuentaFinal(v, ahora) : null;
+  const final = pr.estado === "terminado" ? cuentaFinal(v) : null;
 
-  // Para presentaciones: mantener presionada la tarjeta de estado adelanta el viaje
-  const adelantar = () => (real ? undefined : actualizarViaje(v.id, { adelanto: (v.adelanto ?? 0) + 15_000, programado: undefined }));
   const enMarcha = pr.estado !== "terminado" && pr.estado !== "cancelado";
 
   const estado = (
-    <Pressable onLongPress={enMarcha && !real ? adelantar : undefined} delayLongPress={900}>
-      <Card style={{ backgroundColor: C.navy, borderColor: C.navy }}>
-        <Row style={{ justifyContent: "space-between" }}>
-          <Text style={{ color: "#ffffffaa", fontWeight: "700" }}>
-            {v.servicio.emoji} {v.servicio.nombre} · {v.folio}
-          </Text>
-          {pr.faltan != null && <Text style={{ color: C.yellow, fontWeight: "900" }}>{pr.faltan} min</Text>}
-        </Row>
-        <Text style={{ color: "#fff", fontSize: 22, fontWeight: "900" }}>{pr.titulo}</Text>
-        {pr.texto ? <Text style={{ color: "#ffffffcc" }}>{pr.texto}</Text> : null}
-        {pr.estado !== "cancelado" && (
-          <View style={{ height: 8, backgroundColor: "#ffffff33", borderRadius: 4, overflow: "hidden", marginTop: 4 }}>
-            <View style={{ width: `${Math.round(pr.avance * 100)}%`, height: 8, backgroundColor: C.yellow }} />
-          </View>
-        )}
-      </Card>
-    </Pressable>
+    <Card style={{ backgroundColor: C.navy, borderColor: C.navy }}>
+      <Row style={{ justifyContent: "space-between" }}>
+        <Text style={{ color: "#ffffffaa", fontWeight: "700" }}>
+          {v.servicio.emoji} {v.servicio.nombre} · {v.folio}
+        </Text>
+        {pr.faltan != null && <Text style={{ color: C.yellow, fontWeight: "900" }}>{pr.faltan} min</Text>}
+      </Row>
+      <Text style={{ color: "#fff", fontSize: 22, fontWeight: "900" }}>{pr.titulo}</Text>
+      {pr.texto ? <Text style={{ color: "#ffffffcc" }}>{pr.texto}</Text> : null}
+      {pr.estado !== "cancelado" && (
+        <View style={{ height: 8, backgroundColor: "#ffffff33", borderRadius: 4, overflow: "hidden", marginTop: 4 }}>
+          <View style={{ width: `${Math.round(pr.avance * 100)}%`, height: 8, backgroundColor: C.yellow }} />
+        </View>
+      )}
+    </Card>
   );
 
   return (
@@ -128,16 +121,12 @@ export default function ViajePantalla() {
         </Card>
       )}
 
-      {paquete && pr.estado !== "terminado" && pr.estado !== "cancelado" && v.paquete && (
+      {paquete && pr.estado !== "terminado" && pr.estado !== "cancelado" && v.recibe?.nombre && (
         <Card>
           <H2>Entrega</H2>
           <Muted>
-            Recibe {v.paquete.recibe} · {v.paquete.telefono} · {v.paquete.descripcion || "paquete"} ({v.paquete.tamano})
+            Recibe {v.recibe.nombre}{v.recibe.telefono ? ` · ${v.recibe.telefono}` : ""}
           </Muted>
-          <Row style={{ justifyContent: "space-between" }}>
-            <Muted>Código que da quien recibe:</Muted>
-            <Text style={{ fontSize: 24, fontWeight: "900", letterSpacing: 6, color: C.navy }}>{codigoEntrega}</Text>
-          </Row>
         </Card>
       )}
 
@@ -161,11 +150,18 @@ export default function ViajePantalla() {
             <Card>
               <H2>{cambiando === "parada" ? "¿Dónde quieres parar?" : "¿Cuál es tu nuevo destino?"}</H2>
               <Muted>El conductor lo acepta y la tarifa se recalcula con la nueva ruta.</Muted>
-              {LUGARES.filter((l) => !pr.ruta.some((r) => r.id === l.id))
-                .slice(0, 8)
-                .map((l) => (
-                  <FilaLugar key={l.id} l={l} onPress={() => pedirCambio(cambiando, l.id)} />
-                ))}
+              {opcionesCambio.map((l) => (
+                <FilaLugar key={l.id} l={l} onPress={() => pedirCambio(cambiando, l)} />
+              ))}
+              <Muted>O toca el punto exacto en el mapa:</Muted>
+              <Mapa height={240} puntos={punto ? [{ ...punto, tipo: cambiando === "parada" ? "parada" : "destino" }] : [{ ...v.destino.ubicacion, tipo: "destino" }]} alTocar={setPunto} seguir={!!punto} />
+              <Button
+                small
+                variant="yellow"
+                title="Usar este punto"
+                disabled={!punto}
+                onPress={() => pedirCambio(cambiando, { id: nuevoId(), nombre: "Punto en el mapa", direccion: `${punto!.lat.toFixed(5)}, ${punto!.lng.toFixed(5)}`, ubicacion: punto! })}
+              />
             </Card>
           )}
           <Row>
@@ -176,8 +172,8 @@ export default function ViajePantalla() {
               <Button small variant="danger" icon="shield-checkmark" title="Ayuda" onPress={() => setAyuda((x) => !x)} />
             </View>
           </Row>
-          {v.compartido && (
-            <Pressable onPress={() => router.push({ pathname: "/compartido", params: real && v.real?.token ? { t: v.real.token } : { v: v.id } })}>
+          {v.seguimiento.token && (
+            <Pressable onPress={() => router.push({ pathname: "/compartido", params: { t: v.seguimiento.token! } })}>
               <Text style={{ color: C.navy, fontWeight: "700", textAlign: "center" }}>Ver como lo ve tu contacto →</Text>
             </Pressable>
           )}
@@ -217,14 +213,14 @@ export default function ViajePantalla() {
           <Card>
             <H2>{paquete ? "Resumen del envío" : "Resumen del viaje"}</H2>
             <Fila t={`Tarifa (${fmtKm(final.km)}, ${final.minutos} min)`} v={pesos(final.tarifa)} />
-            {final.descuento > 0 && <Fila t={`Descuento ${v.codigo ?? ""}`} v={`−${pesos(final.descuento)}`} />}
+            {final.descuento > 0 && <Fila t="Descuento y saldo a favor" v={`−${pesos(final.descuento)}`} />}
             {final.propina > 0 && <Fila t="Propina" v={pesos(final.propina)} />}
             {final.cargoTarjeta > 0 && <Fila t="Cargo por tarjeta" v={pesos(final.cargoTarjeta)} />}
             <Fila t="Total" v={pesos(final.total)} fuerte />
             <Muted>
-              {v.metodo === "card" ? "Cobrado a tu Visa •••• 4242" : v.pagaCon ? `Efectivo: pagaste con ${pesos(v.pagaCon)}, cambio ${pesos(v.pagaCon - final.total)}` : "Pagado en efectivo"}
+              {v.metodo === "card" ? "Pago con tarjeta" : "Pago en efectivo"}
             </Muted>
-            {v.cambios.length > 0 && <Muted>Incluye las paradas o cambios de destino que pediste en el camino.</Muted>}
+            {v.seguimiento.extras > 0 && <Muted>Incluye esperas, paradas o cambios de destino del camino.</Muted>}
           </Card>
           {v.calificacion == null ? (
             <Card>

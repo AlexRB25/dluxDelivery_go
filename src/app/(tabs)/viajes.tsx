@@ -7,20 +7,20 @@ import { Badge, Button, C, H2, Muted, Row, Screen } from "@/components/ui";
 import { useApp } from "@/lib/app";
 import { fechaHora, pesos } from "@/lib/format";
 import { viajeDesdeDB, type ViajeDB } from "@/lib/real";
-import { activo, cuentaFinal, progreso } from "@/lib/simulacion";
+import { activo, progreso } from "@/lib/progreso";
 import { rpc } from "@/lib/supabase";
 import type { Viaje } from "@/lib/types";
 
 export default function Viajes() {
   const router = useRouter();
-  const { viajes, ahora, nuevoBorrador, cambiarBorrador, real, sesion, refrescarViajes } = useApp();
+  const { viajes, ahora, nuevoBorrador, cambiarBorrador, sesion, refrescarViajes } = useApp();
   useEffect(() => {
-    void refrescarViajes().catch(() => {});
-  }, [refrescarViajes]);
-  const enCurso = viajes.filter((v) => activo(v, ahora));
-  const antes = viajes.filter((v) => !activo(v, ahora));
+    if (sesion) void refrescarViajes().catch(() => {});
+  }, [sesion, refrescarViajes]);
+  const enCurso = viajes.filter(activo);
+  const antes = viajes.filter((v) => !activo(v));
 
-  if (real && !sesion) {
+  if (!sesion) {
     return (
       <Screen>
         <Vacio icon="person-circle-outline" titulo="Entra a tu cuenta" texto="Aquí ves tus viajes y los sigues en vivo." />
@@ -39,17 +39,15 @@ export default function Viajes() {
   }
 
   const repetir = async (v0: Viaje) => {
-    // la lista no trae coordenadas: en la base real se pide el viaje completo
-    const v = real && !v0.real?.completo ? viajeDesdeDB(await rpc<ViajeDB>("my_trip", { p_trip: v0.id })) : v0;
+    // la lista no trae coordenadas: se pide el viaje completo
+    const v = v0.seguimiento.completo ? v0 : viajeDesdeDB(await rpc<ViajeDB>("my_trip", { p_trip: v0.id }));
     nuevoBorrador(v.tipo, v.destino);
     cambiarBorrador({ origen: v.origen, paradas: v.paradas });
     router.push("/cotizar");
   };
 
-
   const fila = (v: Viaje) => {
     const pr = progreso(v, ahora);
-    const total = pr.estado === "terminado" ? cuentaFinal(v, ahora).total : v.total;
     return (
       <Pressable
         key={v.id}
@@ -63,13 +61,13 @@ export default function Viajes() {
               {v.destino.nombre}
             </Text>
             <Muted>
-              {fechaHora(v.programado ?? v.creado)} · {v.servicio.nombre} · {pr.estado === "cancelado" ? "sin cobro" : pesos(total)}
+              {fechaHora(v.programado ?? v.creado)} · {v.servicio.nombre} · {pr.estado === "cancelado" ? "sin cobro" : pesos(v.total)}
             </Muted>
           </View>
         </Row>
         <Row style={{ justifyContent: "space-between" }}>
           <Badge tone={pr.estado === "terminado" ? "ok" : pr.estado === "cancelado" ? "danger" : "navy"}>{pr.titulo}</Badge>
-          {!activo(v, ahora) && <Button small variant="outline" icon="repeat" title="Repetir" onPress={() => repetir(v)} />}
+          {!activo(v) && <Button small variant="outline" icon="repeat" title="Repetir" onPress={() => repetir(v)} />}
         </Row>
       </Pressable>
     );

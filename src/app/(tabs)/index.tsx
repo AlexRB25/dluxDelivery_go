@@ -7,22 +7,22 @@ import { Mapa } from "@/components/Mapa";
 import { FilaLugar } from "@/components/piezas";
 import { C, H2, Row, useEscritorio } from "@/components/ui";
 import { useApp } from "@/lib/app";
-import { PROMOS } from "@/lib/demo";
 import { DELIVERY_URL } from "@/lib/format";
-import { activo, progreso } from "@/lib/simulacion";
+import { activo, progreso } from "@/lib/progreso";
 import type { Lugar, TipoViaje } from "@/lib/types";
 
 export default function Inicio() {
   const router = useRouter();
   const { borrador, nuevoBorrador, guardados, recientes, viajes, ahora, nombre } = useApp();
-  const enCurso = viajes.find((v) => activo(v, ahora));
+  const enCurso = viajes.find(activo);
   const tipo = borrador.tipo;
   const escritorio = useEscritorio();
-  const mapaOrigen = [{ ...borrador.origen.ubicacion, tipo: "origen" as const, titulo: "Estás aquí" }];
+  const mapaOrigen = borrador.origen.id ? [{ ...borrador.origen.ubicacion, tipo: "origen" as const, titulo: borrador.origen.nombre }] : [];
 
+  // sin origen todavía (no hay permiso de ubicación) primero se elige dónde te recogemos
   const ir = (t: TipoViaje, destino?: Lugar) => {
     nuevoBorrador(t, destino ?? null);
-    router.push(destino ? "/cotizar" : "/destino");
+    router.push(destino && borrador.origen.id ? "/cotizar" : "/destino");
   };
 
   const encabezado = (
@@ -98,21 +98,10 @@ export default function Inicio() {
             ))}
           </Row>
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
-            {PROMOS.map((p) => (
-              <View key={p.titulo} style={{ width: 250, backgroundColor: p.color, borderRadius: 18, padding: 16, flexDirection: "row", alignItems: "center", gap: 10 }}>
-                <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={{ color: "#fff", fontWeight: "900", fontSize: 17 }}>{p.titulo}</Text>
-                  <Text style={{ color: "#ffffffdd", fontSize: 13 }}>{p.texto}</Text>
-                </View>
-                <Text style={{ fontSize: 36 }}>{p.emoji}</Text>
-              </View>
-            ))}
-          </ScrollView>
-
           {/* Sección pequeña: abre Dlux Delivery */}
+          {DELIVERY_URL && (
           <Pressable
-            onPress={() => Linking.openURL(DELIVERY_URL)}
+            onPress={() => Linking.openURL(DELIVERY_URL!)}
             style={{ backgroundColor: C.yellowSoft, borderRadius: 16, padding: 14, flexDirection: "row", alignItems: "center", gap: 12, borderWidth: 1, borderColor: C.yellow }}
           >
             <Text style={{ fontSize: 30 }}>🍔</Text>
@@ -122,6 +111,7 @@ export default function Inicio() {
             </View>
             <Ionicons name="open-outline" size={18} color={C.navy} />
           </Pressable>
+          )}
     </>
   );
 

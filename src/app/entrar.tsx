@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Image, KeyboardAvoidingView, Platform, ScrollView, Text, View } from "react-native";
 
 import { Button, C, Card, Field, Muted, Notice } from "@/components/ui";
-import { authErrorMessage, MODO_REAL, supabase } from "@/lib/supabase";
+import { authErrorMessage, supabase } from "@/lib/supabase";
 import LOGO from "@/assets/images/logo-dlux-go.png";
 
 /** Entrar o crear cuenta. La misma cuenta sirve en Dlux Delivery y Dlux Go. */
@@ -53,7 +53,6 @@ export default function Entrar() {
           </Text>
           <Text style={{ color: C.gray, textAlign: "center" }}>Viajes y paquetes en minutos.</Text>
         </View>
-        {!MODO_REAL && <Notice tone="danger">Esta versión no está conectada a la base de Dlux.</Notice>}
         <Card>
           {aviso ? <Notice tone="ok">{aviso}</Notice> : null}
           {modo === "crear" && (

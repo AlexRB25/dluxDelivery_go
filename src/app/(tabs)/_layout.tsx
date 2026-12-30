@@ -5,13 +5,13 @@ import LOGO from "@/assets/images/logo-dlux-go.png";
 import { BarraLateral } from "@/components/BarraLateral";
 import { C, useEscritorio } from "@/components/ui";
 import { useApp } from "@/lib/app";
-import { activo } from "@/lib/simulacion";
+import { activo } from "@/lib/progreso";
 
 export default function TabsLayout() {
   // computadora: menú a la izquierda que se abre y se contrae; celular: pestañas abajo
   const escritorio = useEscritorio();
-  const { viajes, ahora } = useApp();
-  const enCurso = viajes.filter((v) => activo(v, ahora)).length;
+  const { viajes } = useApp();
+  const enCurso = viajes.filter(activo).length;
   return (
     <Tabs
       tabBar={escritorio ? (props) => <BarraLateral {...props} logo={LOGO} nombre="Dlux Go" /> : undefined}
