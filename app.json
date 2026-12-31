@@ -2,20 +2,22 @@
   "expo": {
     "name": "Dlux Go",
     "slug": "dlux-go",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "dluxgo",
     "userInterfaceStyle": "light",
     "ios": {
-      "bundleIdentifier": "com.dlux.go",
+      "bundleIdentifier": "com.dluxgo.users",
       "supportsTablet": false,
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "Dlux Go usa tu ubicación para que el conductor sepa dónde recogerte."
-      }
+      },
+      "buildNumber": "1"
     },
     "android": {
-      "package": "com.dlux.go",
+      "package": "com.dluxgo.users",
+      "versionCode": 100000010,
       "adaptiveIcon": {
         "backgroundColor": "#DFDFDF",
         "foregroundImage": "./assets/images/adaptive-icon.png"
